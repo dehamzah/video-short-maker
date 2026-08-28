@@ -16,7 +16,8 @@ All scripts are powered by Bun and located in `src/`:
 | **Metadata** | `bun run src/metadata.ts <url> [--save]` | Retrieves video title, channel, duration, description, views, tags. |
 | **Transcript** | `bun run src/transcript.ts <url> [--lang id,en] [--save] [--text]` | Fetches subtitle cues with exact start/end timestamps and text. |
 | **Download** | `bun run src/download.ts <url> [--skip-existing]` | Downloads source MP4 to `output/<videoId>/full_video.mp4`. |
-| **Clip & Crop** | `bun run src/clip.ts --input <path> --start <time> --end <time> --output <path> [meta options]` | Crops video to center 9:16 (1080x1920) and cuts exact segment. |
+| **Clip & Crop** | `bun run src/clip.ts --input <path> --start <time> --end <time> --output <path> [--focus left\|center\|right\|25%] [meta options]` | Crops video to 9:16 (1080x1920) with customizable focus offset and cuts exact segment. |
+| **Telegram** | `bun run src/telegram.ts <url-or-id> [--clip <path>]` | Sends generated Shorts and summaries to Telegram bot/channel. |
 | **Save Summary**| `bun run src/save-summary.ts <summary.json>` | Saves structured `shorts-summary.json` and human-readable `summary.md`. |
 
 ---
@@ -66,13 +67,14 @@ bun run src/download.ts "<YOUTUBE_URL>" --skip-existing
 ```
 
 ### Step 4: Cut and Crop 9:16 Clips
-For each selected clip, run `src/clip.ts`:
+For each selected clip, run `src/clip.ts` (specify `--focus` if the speaker is positioned off-center):
 ```bash
 bun run src/clip.ts \
   --input "output/<VIDEO_ID>/full_video.mp4" \
   --start "<START_TIME>" \
   --end "<END_TIME>" \
   --output "output/<VIDEO_ID>/clip-<N>.mp4" \
+  --focus "center" \ # options: center, left, right, far-left, far-right, or "25%", "70%"
   --title "<CATCHY_TITLE>" \
   --desc "<DESCRIPTION>" \
   --score <SCORE> \
@@ -86,3 +88,13 @@ Save the structured `shorts-summary.json` and `summary.md` in `output/<VIDEO_ID>
 - ⭐ Scores and duration
 - 🎯 Suggested titles, descriptions, and hashtags
 - 💡 Hook reasoning
+
+### Step 6: Send to Telegram (Optional / When Requested)
+If the user requests sending the generated shorts to Telegram:
+```bash
+bun run src/telegram.ts "<VIDEO_ID>"
+```
+Or send an individual clip:
+```bash
+bun run src/telegram.ts --clip "output/<VIDEO_ID>/clip-1.mp4"
+```

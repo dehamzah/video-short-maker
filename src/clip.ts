@@ -10,6 +10,7 @@ export interface ClipOptions {
   start: string | number;
   end?: string | number;
   duration?: string | number;
+  focus?: string; // "center" | "left" | "right" | "far-left" | "far-right" | percentage (e.g. "25%", "0.3")
   // Metadata fields for optional companion JSON
   title?: string;
   description?: string;
@@ -19,12 +20,60 @@ export interface ClipOptions {
   transcriptExcerpt?: string;
 }
 
+export function getFocusXExpression(focus?: string): string {
+  if (!focus) return "(iw-ow)/2";
+
+  const normalized = focus.trim().toLowerCase();
+
+  switch (normalized) {
+    case "center":
+    case "middle":
+    case "50%":
+      return "(iw-ow)/2";
+    case "left":
+    case "left-third":
+    case "third-left":
+      return "(iw-ow)*0.25";
+    case "far-left":
+    case "leftmost":
+    case "0%":
+      return "0";
+    case "right":
+    case "right-third":
+    case "third-right":
+      return "(iw-ow)*0.75";
+    case "far-right":
+    case "rightmost":
+    case "100%":
+      return "(iw-ow)";
+    default: {
+      if (normalized.endsWith("%")) {
+        const val = parseFloat(normalized.slice(0, -1));
+        if (!isNaN(val)) {
+          const ratio = Math.min(Math.max(val / 100, 0), 1);
+          return `(iw-ow)*${ratio}`;
+        }
+      }
+      const num = parseFloat(normalized);
+      if (!isNaN(num)) {
+        if (num >= 0 && num <= 1) {
+          return `(iw-ow)*${num}`;
+        } else if (num > 1 && num <= 100) {
+          return `(iw-ow)*${num / 100}`;
+        }
+      }
+      return "(iw-ow)/2";
+    }
+  }
+}
+
 export async function createShortClip(options: ClipOptions): Promise<{
   outputPath: string;
   metaPath?: string;
   startSeconds: number;
   endSeconds: number;
   durationSeconds: number;
+  focus: string;
 }> {
   if (!existsSync(options.input)) {
     throw new Error(`Input video file not found: "${options.input}"`);
@@ -52,8 +101,10 @@ export async function createShortClip(options: ClipOptions): Promise<{
     mkdirSync(outDir, { recursive: true });
   }
 
-  // 9:16 Center Crop Filter + Lanczos scaling to 1080x1920
-  const vfFilter = "crop=min(iw\\,ih*9/16):min(ih\\,iw*16/9):(iw-ow)/2:(ih-oh)/2,scale=1080:1920:flags=lanczos";
+  // 9:16 Crop Filter + Lanczos scaling to 1080x1920 with configurable focus
+  const focus = options.focus || "center";
+  const xExpr = getFocusXExpression(focus);
+  const vfFilter = `crop=min(iw\\,ih*9/16):min(ih\\,iw*16/9):${xExpr}:(ih-oh)/2,scale=1080:1920:flags=lanczos`;
 
   const ffmpegArgs = [
     "ffmpeg",
@@ -102,6 +153,7 @@ export async function createShortClip(options: ClipOptions): Promise<{
       score: options.score ?? 85,
       hookReasoning: options.reasoning || "",
       transcriptExcerpt: options.transcriptExcerpt || "",
+      focus: focus !== "center" ? focus : undefined,
       outputVideoFile: options.output,
       outputMetaFile: metaPath,
     };
@@ -114,6 +166,7 @@ export async function createShortClip(options: ClipOptions): Promise<{
     startSeconds,
     endSeconds,
     durationSeconds,
+    focus,
   };
 }
 
@@ -133,6 +186,12 @@ End Time (one required):
   --end, -e <time>           End timestamp (e.g. 01:15, 75)
   --duration, -d <time>      Duration in seconds (e.g. 30, 45s)
 
+Framing / Focus Options:
+  --focus, -f <preset|ratio> Framing focus position across horizontal frame:
+                             Presets: "center" (default), "left" (or "left-third"),
+                             "right" (or "right-third"), "far-left", "far-right"
+                             Percentages: "25%", "35%", "70%", "0.3"
+
 Metadata Options (optional, saves companion .json):
   --title <text>             Suggested Short title
   --desc <text>              Suggested Short description
@@ -147,6 +206,7 @@ Example:
     --start 00:01 \\
     --end 00:15 \\
     --output output/jNQXAC9IVRw/clip-1.mp4 \\
+    --focus left \\
     --title "The Secret About Elephants! 🐘" \\
     --score 92
 `);
@@ -166,6 +226,7 @@ Example:
   const start = getArg(["--start", "-s"]);
   const end = getArg(["--end", "-e"]);
   const duration = getArg(["--duration", "-d"]);
+  const focus = getArg(["--focus", "-f"]);
   const title = getArg(["--title"]);
   const description = getArg(["--desc", "--description"]);
   const scoreStr = getArg(["--score"]);
@@ -178,13 +239,15 @@ Example:
   }
 
   try {
-    console.log(`🎬 Cropping to 9:16 center and clipping from ${start} to ${end || `+${duration}s`}...`);
+    const focusLabel = focus ? ` (focus: ${focus})` : "";
+    console.log(`🎬 Cropping to 9:16${focusLabel} and clipping from ${start} to ${end || `+${duration}s`}...`);
     const res = await createShortClip({
       input,
       output,
       start,
       end,
       duration,
+      focus,
       title,
       description,
       score: scoreStr ? parseFloat(scoreStr) : undefined,
@@ -193,7 +256,7 @@ Example:
     });
 
     console.log(`✅ Successfully generated 9:16 short clip!`);
-    console.log(`- Video: ${res.outputPath} (${res.durationSeconds}s)`);
+    console.log(`- Video: ${res.outputPath} (${res.durationSeconds}s, focus: ${res.focus})`);
     if (res.metaPath) {
       console.log(`- Metadata: ${res.metaPath}`);
     }
@@ -202,3 +265,4 @@ Example:
     process.exit(1);
   }
 }
+

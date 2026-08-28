@@ -40,6 +40,7 @@ export interface ShortClipProposal {
   score: number; // 1 - 100
   hookReasoning: string;
   transcriptExcerpt: string;
+  focus?: string;
   outputVideoFile?: string;
   outputMetaFile?: string;
 }

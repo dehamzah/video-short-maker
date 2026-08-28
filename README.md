@@ -22,6 +22,7 @@ Modular CLI scripts and Agent Skill to transform long YouTube videos into viral 
 │   ├── transcript.ts                # Extracts timestamped transcript (json3/vtt)
 │   ├── download.ts                  # Downloads full video in MP4 via yt-dlp
 │   ├── clip.ts                      # Crops center 9:16 (1080x1920) & clips segment
+│   ├── telegram.ts                  # Sends generated Shorts & summaries to Telegram Bot
 │   └── save-summary.ts              # Saves shorts-summary.json & summary.md
 ├── output/                          # Generated outputs per video ID
 │   └── <videoId>/
@@ -33,6 +34,7 @@ Modular CLI scripts and Agent Skill to transform long YouTube videos into viral 
 │       ├── clip-1.json
 │       ├── shorts-summary.json
 │       └── summary.md
+├── .env.example
 ├── package.json
 └── tsconfig.json
 ```
@@ -54,16 +56,28 @@ bun run src/transcript.ts "https://www.youtube.com/watch?v=VIDEO_ID" --save --te
 bun run src/download.ts "https://www.youtube.com/watch?v=VIDEO_ID" --skip-existing
 ```
 
-### 4. Cut and Crop 9:16 Center Clip
+### 4. Cut and Crop 9:16 Clip (with Framing/Focus)
 ```bash
 bun run src/clip.ts \
   --input output/VIDEO_ID/full_video.mp4 \
   --start 00:45 \
   --end 01:25 \
   --output output/VIDEO_ID/clip-1.mp4 \
+  --focus left \
   --title "Mind Blowing Fact! 🤯" \
   --desc "You won't believe what happens next." \
   --score 94
+```
+*Framing options (`--focus` / `-f`): `center` (default), `left` (or `left-third`), `right` (or `right-third`), `far-left`, `far-right`, or custom percentages (`25%`, `70%`, `0.3`).*
+
+### 5. Send Shorts to Telegram Bot
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in your `.env` file (see `.env.example`), then:
+```bash
+# Send all clips generated for a video
+bun run telegram "https://www.youtube.com/watch?v=VIDEO_ID"
+
+# Send a single clip file
+bun run telegram --clip output/VIDEO_ID/clip-1.mp4
 ```
 
 ## 🤖 Using as an Agent Skill

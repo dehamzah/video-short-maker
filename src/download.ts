@@ -24,17 +24,20 @@ export async function downloadVideo(
   }
 
   // Format selection for 1080p / best compatible MP4
-  let formatSelector = "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b";
+  let formatSelector = "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/best";
   if (options.quality === "1080p") {
-    formatSelector = "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b";
+    formatSelector = "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080][ext=mp4]/best";
   } else if (options.quality === "720p") {
-    formatSelector = "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b";
+    formatSelector = "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720][ext=mp4]/best";
   } else if (options.quality === "480p") {
-    formatSelector = "bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/bv*[height<=480]+ba/b";
+    formatSelector = "bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/bv*[height<=480]+ba/b/18/best";
   }
 
   const args = [
     "yt-dlp",
+    "--force-overwrites",
+    "--extractor-args",
+    "youtube:player_client=web_creator,web_embedded,android,web",
     "-f",
     formatSelector,
     "--merge-output-format",
