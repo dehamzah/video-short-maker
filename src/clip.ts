@@ -1,0 +1,204 @@
+#!/usr/bin/env bun
+import { extractVideoId, getOutputDir, runCommand, secondsToTimestamp, timestampToSeconds } from "./utils.ts";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { ShortClipProposal } from "./types.ts";
+
+export interface ClipOptions {
+  input: string;
+  output: string;
+  start: string | number;
+  end?: string | number;
+  duration?: string | number;
+  // Metadata fields for optional companion JSON
+  title?: string;
+  description?: string;
+  hashtags?: string[];
+  score?: number;
+  reasoning?: string;
+  transcriptExcerpt?: string;
+}
+
+export async function createShortClip(options: ClipOptions): Promise<{
+  outputPath: string;
+  metaPath?: string;
+  startSeconds: number;
+  endSeconds: number;
+  durationSeconds: number;
+}> {
+  if (!existsSync(options.input)) {
+    throw new Error(`Input video file not found: "${options.input}"`);
+  }
+
+  const startSeconds = timestampToSeconds(options.start);
+  let endSeconds: number;
+
+  if (options.end !== undefined) {
+    endSeconds = timestampToSeconds(options.end);
+  } else if (options.duration !== undefined) {
+    const durSec = timestampToSeconds(options.duration);
+    endSeconds = startSeconds + durSec;
+  } else {
+    throw new Error(`Either --end or --duration must be specified.`);
+  }
+
+  if (endSeconds <= startSeconds) {
+    throw new Error(`End time (${endSeconds}s) must be greater than start time (${startSeconds}s)`);
+  }
+
+  const durationSeconds = Number((endSeconds - startSeconds).toFixed(2));
+  const outDir = dirname(options.output);
+  if (!existsSync(outDir)) {
+    mkdirSync(outDir, { recursive: true });
+  }
+
+  // 9:16 Center Crop Filter + Lanczos scaling to 1080x1920
+  const vfFilter = "crop=min(iw\\,ih*9/16):min(ih\\,iw*16/9):(iw-ow)/2:(ih-oh)/2,scale=1080:1920:flags=lanczos";
+
+  const ffmpegArgs = [
+    "ffmpeg",
+    "-y", // overwrite
+    "-ss",
+    startSeconds.toString(),
+    "-to",
+    endSeconds.toString(),
+    "-i",
+    options.input,
+    "-vf",
+    vfFilter,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "fast",
+    "-crf",
+    "20",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "192k",
+    "-movflags",
+    "+faststart",
+    options.output,
+  ];
+
+  await runCommand(ffmpegArgs);
+
+  if (!existsSync(options.output)) {
+    throw new Error(`FFmpeg failed to create output file at ${options.output}`);
+  }
+
+  // Save companion JSON metadata if title or description provided
+  let metaPath: string | undefined;
+  if (options.title || options.description || options.score !== undefined) {
+    metaPath = options.output.replace(/\.[^/.]+$/, ".json");
+    const clipMeta: ShortClipProposal = {
+      clipNumber: 1,
+      title: options.title || "YouTube Short",
+      description: options.description || "",
+      hashtags: options.hashtags || ["#Shorts", "#Viral", "#YouTubeShorts"],
+      startTime: startSeconds,
+      endTime: endSeconds,
+      duration: durationSeconds,
+      score: options.score ?? 85,
+      hookReasoning: options.reasoning || "",
+      transcriptExcerpt: options.transcriptExcerpt || "",
+      outputVideoFile: options.output,
+      outputMetaFile: metaPath,
+    };
+    writeFileSync(metaPath, JSON.stringify(clipMeta, null, 2), "utf-8");
+  }
+
+  return {
+    outputPath: options.output,
+    metaPath,
+    startSeconds,
+    endSeconds,
+    durationSeconds,
+  };
+}
+
+// CLI handler if executed directly
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
+    console.log(`
+Usage: bun run src/clip.ts [options]
+
+Required Options:
+  --input, -i <path>         Source video file path
+  --output, -o <path>        Output 9:16 video file path
+  --start, -s <time>         Start timestamp (e.g. 00:45, 45, 01:12:30)
+
+End Time (one required):
+  --end, -e <time>           End timestamp (e.g. 01:15, 75)
+  --duration, -d <time>      Duration in seconds (e.g. 30, 45s)
+
+Metadata Options (optional, saves companion .json):
+  --title <text>             Suggested Short title
+  --desc <text>              Suggested Short description
+  --score <number>           Hook/virality score (1-100)
+  --reasoning <text>         Reason why this segment was selected
+  --excerpt <text>           Transcript excerpt for this segment
+  --help, -h                 Show help
+
+Example:
+  bun run src/clip.ts \\
+    --input output/jNQXAC9IVRw/full_video.mp4 \\
+    --start 00:01 \\
+    --end 00:15 \\
+    --output output/jNQXAC9IVRw/clip-1.mp4 \\
+    --title "The Secret About Elephants! 🐘" \\
+    --score 92
+`);
+    process.exit(0);
+  }
+
+  const getArg = (flags: string[]): string | undefined => {
+    for (const flag of flags) {
+      const idx = args.indexOf(flag);
+      if (idx !== -1 && args[idx + 1]) return args[idx + 1];
+    }
+    return undefined;
+  };
+
+  const input = getArg(["--input", "-i"]);
+  const output = getArg(["--output", "-o"]);
+  const start = getArg(["--start", "-s"]);
+  const end = getArg(["--end", "-e"]);
+  const duration = getArg(["--duration", "-d"]);
+  const title = getArg(["--title"]);
+  const description = getArg(["--desc", "--description"]);
+  const scoreStr = getArg(["--score"]);
+  const reasoning = getArg(["--reasoning"]);
+  const transcriptExcerpt = getArg(["--excerpt"]);
+
+  if (!input || !output || !start || (!end && !duration)) {
+    console.error(`❌ Error: Missing required arguments (--input, --output, --start, and --end/--duration)`);
+    process.exit(1);
+  }
+
+  try {
+    console.log(`🎬 Cropping to 9:16 center and clipping from ${start} to ${end || `+${duration}s`}...`);
+    const res = await createShortClip({
+      input,
+      output,
+      start,
+      end,
+      duration,
+      title,
+      description,
+      score: scoreStr ? parseFloat(scoreStr) : undefined,
+      reasoning,
+      transcriptExcerpt,
+    });
+
+    console.log(`✅ Successfully generated 9:16 short clip!`);
+    console.log(`- Video: ${res.outputPath} (${res.durationSeconds}s)`);
+    if (res.metaPath) {
+      console.log(`- Metadata: ${res.metaPath}`);
+    }
+  } catch (err: any) {
+    console.error(`❌ Clip error:`, err.message);
+    process.exit(1);
+  }
+}

@@ -1,0 +1,81 @@
+# 🎥 YouTube Shorts Maker (Bun & TypeScript)
+
+Modular CLI scripts and Agent Skill to transform long YouTube videos into viral 9:16 YouTube Shorts (1080x1920) with automated moment scoring, center-crop, and title/description generation.
+
+## 🚀 Requirements
+
+- [Bun](https://bun.sh) (v1.0+)
+- `yt-dlp` (`brew install yt-dlp`)
+- `ffmpeg` (`brew install ffmpeg`)
+
+## 📁 Project Structure
+
+```text
+├── .gemini/
+│   └── skills/
+│       └── youtube-shorts-maker/
+│           └── SKILL.md             # Agent Skill definition & scoring rubric
+├── src/
+│   ├── types.ts                     # TypeScript data interfaces
+│   ├── utils.ts                     # Video ID parsing, time utils, Bun.spawn runner
+│   ├── metadata.ts                  # Fetches title, channel, duration, views, tags
+│   ├── transcript.ts                # Extracts timestamped transcript (json3/vtt)
+│   ├── download.ts                  # Downloads full video in MP4 via yt-dlp
+│   ├── clip.ts                      # Crops center 9:16 (1080x1920) & clips segment
+│   └── save-summary.ts              # Saves shorts-summary.json & summary.md
+├── output/                          # Generated outputs per video ID
+│   └── <videoId>/
+│       ├── full_video.mp4
+│       ├── metadata.json
+│       ├── transcript.json
+│       ├── transcript.txt
+│       ├── clip-1.mp4
+│       ├── clip-1.json
+│       ├── shorts-summary.json
+│       └── summary.md
+├── package.json
+└── tsconfig.json
+```
+
+## 🛠️ CLI Usage
+
+### 1. Extract Video Metadata
+```bash
+bun run src/metadata.ts "https://www.youtube.com/watch?v=VIDEO_ID" --save --summary
+```
+
+### 2. Extract Timed Transcript
+```bash
+bun run src/transcript.ts "https://www.youtube.com/watch?v=VIDEO_ID" --save --text
+```
+
+### 3. Download Full Video
+```bash
+bun run src/download.ts "https://www.youtube.com/watch?v=VIDEO_ID" --skip-existing
+```
+
+### 4. Cut and Crop 9:16 Center Clip
+```bash
+bun run src/clip.ts \
+  --input output/VIDEO_ID/full_video.mp4 \
+  --start 00:45 \
+  --end 01:25 \
+  --output output/VIDEO_ID/clip-1.mp4 \
+  --title "Mind Blowing Fact! 🤯" \
+  --desc "You won't believe what happens next." \
+  --score 94
+```
+
+## 🤖 Using as an Agent Skill
+
+This repository includes a ready-to-use Agent Skill at [`.gemini/skills/youtube-shorts-maker/SKILL.md`](file:///Users/hamzah/code/short-videos/.gemini/skills/youtube-shorts-maker/SKILL.md).
+
+When you ask the AI Agent:
+> *"Buatkan 3 short video dari YouTube: https://www.youtube.com/watch?v=..."*
+
+The agent will automatically:
+1. Fetch metadata & timestamped transcript.
+2. Score viral moments based on hook strength, standalone value, and pacing.
+3. Download the source video.
+4. Render 9:16 center-cropped clips (1080x1920).
+5. Generate optimized titles, descriptions, hashtags, and a structured summary report.
