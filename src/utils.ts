@@ -6,7 +6,7 @@ import { join } from "node:path";
  */
 export function extractVideoId(urlOrId: string): string {
   const cleanInput = urlOrId.trim();
-  const regExp = /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/;
+  const regExp = /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/|live\/))([\w-]{11})/;
   const match = cleanInput.match(regExp);
   if (match && match[1]) {
     return match[1];
