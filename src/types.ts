@@ -40,6 +40,7 @@ export interface ShortClipProposal {
   score: number; // 1 - 100
   hookReasoning: string;
   transcriptExcerpt: string;
+  targetPlatforms?: string[];
   focus?: string;
   outputVideoFile?: string;
   outputMetaFile?: string;
@@ -50,5 +51,6 @@ export interface ShortsSummary {
   sourceTitle: string;
   sourceUrl: string;
   generatedAt: string;
+  targetPlatforms?: string[];
   clips: ShortClipProposal[];
 }

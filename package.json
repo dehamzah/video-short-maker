@@ -1,13 +1,14 @@
 {
-  "name": "youtube-shorts-maker",
+  "name": "video-short-maker",
   "version": "1.0.0",
-  "description": "Modular Bun scripts to extract metadata, transcript, download, and crop YouTube videos for 9:16 Shorts",
+  "description": "Modular Bun scripts to extract metadata, transcript, download, and crop videos into 9:16 vertical shorts for YouTube Shorts, TikTok, and Instagram Reels",
   "type": "module",
   "scripts": {
     "metadata": "bun run src/metadata.ts",
     "transcript": "bun run src/transcript.ts",
     "download": "bun run src/download.ts",
-    "clip": "bun run src/clip.ts"
+    "clip": "bun run src/clip.ts",
+    "summary": "bun run src/save-summary.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.0"

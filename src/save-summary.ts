@@ -1,13 +1,16 @@
 #!/usr/bin/env bun
-import { extractVideoId, getOutputDir, secondsToTimestamp } from "./utils.ts";
-import type { ShortsSummary, ShortClipProposal } from "./types.ts";
+import { getOutputDir, secondsToTimestamp } from "./utils.ts";
+import type { ShortsSummary } from "./types.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function generateMarkdownReport(summary: ShortsSummary): string {
-  let md = `# 🎬 YouTube Shorts Summary: ${summary.sourceTitle}\n\n`;
+  let md = `# 🎬 Short Video Summary: ${summary.sourceTitle}\n\n`;
   md += `- **Source URL**: ${summary.sourceUrl}\n`;
   md += `- **Generated At**: ${summary.generatedAt}\n`;
+  if (summary.targetPlatforms && summary.targetPlatforms.length > 0) {
+    md += `- **Target Platforms**: ${summary.targetPlatforms.join(", ")}\n`;
+  }
   md += `- **Total Clips Created**: ${summary.clips.length}\n\n`;
   md += `---\n\n`;
 
@@ -15,10 +18,20 @@ export function generateMarkdownReport(summary: ShortsSummary): string {
     md += `### 📱 Clip #${clip.clipNumber || index + 1}: ${clip.title}\n\n`;
     md += `- **Score**: ⭐ **${clip.score}/100**\n`;
     md += `- **Timestamps**: \`${secondsToTimestamp(clip.startTime)}\` -> \`${secondsToTimestamp(clip.endTime)}\` (${clip.duration}s)\n`;
+    if (clip.targetPlatforms && clip.targetPlatforms.length > 0) {
+      md += `- **Target Platforms**: ${clip.targetPlatforms.join(", ")}\n`;
+    }
+    if (clip.focus) {
+      md += `- **Framing Focus**: \`${clip.focus}\`\n`;
+    }
     md += `- **Video File**: \`${clip.outputVideoFile || "N/A"}\`\n`;
     md += `- **Hook Reasoning**: ${clip.hookReasoning}\n\n`;
-    md += `**📝 Suggested Description & Hashtags:**\n`;
-    md += `> ${clip.description}\n>\n> ${clip.hashtags?.join(" ") || "#Shorts #Viral"}\n\n`;
+    md += `**📝 Suggested Caption & Hashtags:**\n`;
+    md += `> ${clip.description}\n`;
+    if (clip.hashtags && clip.hashtags.length > 0) {
+      md += `>\n> ${clip.hashtags.join(" ")}\n`;
+    }
+    md += `\n`;
     if (clip.transcriptExcerpt) {
       md += `**🗣️ Transcript Excerpt:**\n`;
       md += `\`\`\`text\n${clip.transcriptExcerpt}\n\`\`\`\n\n`;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-import { extractVideoId, getOutputDir, runCommand, secondsToTimestamp, timestampToSeconds } from "./utils.ts";
+import { runCommand, timestampToSeconds } from "./utils.ts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import type { ShortClipProposal } from "./types.ts";
 
 export interface ClipOptions {
@@ -11,13 +11,37 @@ export interface ClipOptions {
   end?: string | number;
   duration?: string | number;
   focus?: string; // "center" | "left" | "right" | "far-left" | "far-right" | percentage (e.g. "25%", "0.3")
+  crf?: number; // x264 CRF quality (0-51, default: 20)
   // Metadata fields for optional companion JSON
+  clipNumber?: number;
   title?: string;
   description?: string;
   hashtags?: string[];
+  targetPlatforms?: string[];
   score?: number;
   reasoning?: string;
   transcriptExcerpt?: string;
+}
+
+export function parseHashtags(raw?: string): string[] | undefined {
+  if (!raw) return undefined;
+  const tokens = raw
+    .split(/[,\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => (t.startsWith("#") ? t : `#${t}`));
+  const unique = Array.from(new Set(tokens));
+  return unique.length > 0 ? unique : undefined;
+}
+
+export function parseCsvList(raw?: string): string[] | undefined {
+  if (!raw) return undefined;
+  const items = raw
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const unique = Array.from(new Set(items));
+  return unique.length > 0 ? unique : undefined;
 }
 
 export function getFocusXExpression(focus?: string): string {
@@ -74,6 +98,7 @@ export async function createShortClip(options: ClipOptions): Promise<{
   endSeconds: number;
   durationSeconds: number;
   focus: string;
+  crf: number;
 }> {
   if (!existsSync(options.input)) {
     throw new Error(`Input video file not found: "${options.input}"`);
@@ -93,6 +118,11 @@ export async function createShortClip(options: ClipOptions): Promise<{
 
   if (endSeconds <= startSeconds) {
     throw new Error(`End time (${endSeconds}s) must be greater than start time (${startSeconds}s)`);
+  }
+
+  const crf = options.crf ?? 20;
+  if (isNaN(crf) || crf < 0 || crf > 51) {
+    throw new Error(`Invalid CRF value (${options.crf}). Expected a number between 0 and 51.`);
   }
 
   const durationSeconds = Number((endSeconds - startSeconds).toFixed(2));
@@ -122,7 +152,7 @@ export async function createShortClip(options: ClipOptions): Promise<{
     "-preset",
     "fast",
     "-crf",
-    "20",
+    crf.toString(),
     "-c:a",
     "aac",
     "-b:a",
@@ -138,21 +168,33 @@ export async function createShortClip(options: ClipOptions): Promise<{
     throw new Error(`FFmpeg failed to create output file at ${options.output}`);
   }
 
-  // Save companion JSON metadata if title or description provided
+  // Save companion JSON metadata if any metadata field is provided
   let metaPath: string | undefined;
-  if (options.title || options.description || options.score !== undefined) {
+  const hasMetadata =
+    options.title ||
+    options.description ||
+    options.score !== undefined ||
+    (options.hashtags && options.hashtags.length > 0) ||
+    (options.targetPlatforms && options.targetPlatforms.length > 0) ||
+    options.reasoning ||
+    options.transcriptExcerpt;
+
+  if (hasMetadata) {
     metaPath = options.output.replace(/\.[^/.]+$/, ".json");
     const clipMeta: ShortClipProposal = {
-      clipNumber: 1,
-      title: options.title || "YouTube Short",
+      clipNumber: options.clipNumber ?? 1,
+      title: options.title || "Short Clip",
       description: options.description || "",
-      hashtags: options.hashtags || ["#Shorts", "#Viral", "#YouTubeShorts"],
+      hashtags: options.hashtags ?? [],
       startTime: startSeconds,
       endTime: endSeconds,
       duration: durationSeconds,
       score: options.score ?? 85,
       hookReasoning: options.reasoning || "",
       transcriptExcerpt: options.transcriptExcerpt || "",
+      ...(options.targetPlatforms && options.targetPlatforms.length > 0
+        ? { targetPlatforms: options.targetPlatforms }
+        : {}),
       focus: focus !== "center" ? focus : undefined,
       outputVideoFile: options.output,
       outputMetaFile: metaPath,
@@ -167,6 +209,7 @@ export async function createShortClip(options: ClipOptions): Promise<{
     endSeconds,
     durationSeconds,
     focus,
+    crf,
   };
 }
 
@@ -177,24 +220,31 @@ if (import.meta.main) {
     console.log(`
 Usage: bun run src/clip.ts [options]
 
+Cut and crop a segment into a 9:16 vertical short video (1080x1920)
+for YouTube Shorts, TikTok, and Instagram Reels.
+
 Required Options:
-  --input, -i <path>         Source video file path
+  --input, -i <path>         Source video file path (downloaded or local)
   --output, -o <path>        Output 9:16 video file path
   --start, -s <time>         Start timestamp (e.g. 00:45, 45, 01:12:30)
 
 End Time (one required):
-  --end, -e <time>           End timestamp (e.g. 01:15, 75)
-  --duration, -d <time>      Duration in seconds (e.g. 30, 45s)
+  --end, -e <time>           End timestamp (e.g. 02:15, 135)
+  --duration, -d <time>      Duration in seconds (e.g. 90, 120s)
 
-Framing / Focus Options:
-  --focus, -f <preset|ratio> Framing focus position across horizontal frame:
+Framing & Encoding Options:
+  --focus, -f <preset|ratio> Horizontal framing focus position:
                              Presets: "center" (default), "left" (or "left-third"),
                              "right" (or "right-third"), "far-left", "far-right"
                              Percentages: "25%", "35%", "70%", "0.3"
+  --crf <0-51>               x264 quality factor (default: 20; lower = higher quality)
 
 Metadata Options (optional, saves companion .json):
-  --title <text>             Suggested Short title
-  --desc <text>              Suggested Short description
+  --clip-number, -n <number> Clip sequence number (default: 1)
+  --title <text>             Suggested clip title / hook
+  --desc <text>              Suggested caption / description
+  --hashtags <list>          Comma or space-separated hashtags (e.g. "#Tag1,#Tag2")
+  --platforms <list>         Comma-separated target platforms (e.g. "TikTok,Instagram Reels")
   --score <number>           Hook/virality score (1-100)
   --reasoning <text>         Reason why this segment was selected
   --excerpt <text>           Transcript excerpt for this segment
@@ -204,10 +254,13 @@ Example:
   bun run src/clip.ts \\
     --input output/jNQXAC9IVRw/full_video.mp4 \\
     --start 00:01 \\
-    --end 00:15 \\
+    --end 01:35 \\
     --output output/jNQXAC9IVRw/clip-1.mp4 \\
     --focus left \\
+    --clip-number 1 \\
     --title "The Secret About Elephants! 🐘" \\
+    --hashtags "#Wildlife,#Facts,#Reels" \\
+    --platforms "YouTube Shorts,TikTok,Instagram Reels" \\
     --score 92
 `);
     process.exit(0);
@@ -227,8 +280,12 @@ Example:
   const end = getArg(["--end", "-e"]);
   const duration = getArg(["--duration", "-d"]);
   const focus = getArg(["--focus", "-f"]);
+  const crfStr = getArg(["--crf"]);
+  const clipNumberStr = getArg(["--clip-number", "-n"]);
   const title = getArg(["--title"]);
   const description = getArg(["--desc", "--description"]);
+  const hashtagsRaw = getArg(["--hashtags", "--tags"]);
+  const platformsRaw = getArg(["--platforms", "--platform"]);
   const scoreStr = getArg(["--score"]);
   const reasoning = getArg(["--reasoning"]);
   const transcriptExcerpt = getArg(["--excerpt"]);
@@ -248,15 +305,19 @@ Example:
       end,
       duration,
       focus,
+      crf: crfStr ? parseInt(crfStr, 10) : undefined,
+      clipNumber: clipNumberStr ? parseInt(clipNumberStr, 10) : undefined,
       title,
       description,
+      hashtags: parseHashtags(hashtagsRaw),
+      targetPlatforms: parseCsvList(platformsRaw),
       score: scoreStr ? parseFloat(scoreStr) : undefined,
       reasoning,
       transcriptExcerpt,
     });
 
     console.log(`✅ Successfully generated 9:16 short clip!`);
-    console.log(`- Video: ${res.outputPath} (${res.durationSeconds}s, focus: ${res.focus})`);
+    console.log(`- Video: ${res.outputPath} (${res.durationSeconds}s, focus: ${res.focus}, crf: ${res.crf})`);
     if (res.metaPath) {
       console.log(`- Metadata: ${res.metaPath}`);
     }
@@ -265,4 +326,3 @@ Example:
     process.exit(1);
   }
 }
-
