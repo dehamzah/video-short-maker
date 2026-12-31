@@ -22,8 +22,8 @@ Install the required CLI tools before using the scripts or Agent Skill:
 Clone the repository and install dev types (optional):
 
 ```bash
-git clone https://github.com/dehamzah/short-videos.git
-cd short-videos
+git clone https://github.com/dehamzah/video-short-maker.git
+cd video-short-maker
 bun install
 ```
 
@@ -33,15 +33,15 @@ bun install
 
 This repository provides the **`video-short-maker`** Agent Skill at [`.agents/skills/video-short-maker/SKILL.md`](./.agents/skills/video-short-maker/SKILL.md).
 
-> **Note:** Because the skill executes the Bun CLI scripts in `src/` (`src/metadata.ts`, `src/transcript.ts`, `src/download.ts`, `src/clip.ts`, `src/save-summary.ts`), run your AI agent inside a cloned `short-videos` workspace so those scripts are available.
+> **Note:** Because the skill executes the Bun CLI scripts in `src/` (`src/metadata.ts`, `src/transcript.ts`, `src/download.ts`, `src/clip.ts`, `src/save-summary.ts`), run your AI agent inside a cloned `video-short-maker` workspace so those scripts are available.
 
 ### Option 1: Open the Repo Directly (Recommended)
 
 Most modern AI coding agents automatically discover skills in `.agents/skills/*/SKILL.md` when you open this repository as your workspace (including **Antigravity**, **Codex**, **Cursor**, **OpenCode**, and other Agent Skills–compatible tools):
 
 ```bash
-git clone https://github.com/dehamzah/short-videos.git
-cd short-videos
+git clone https://github.com/dehamzah/video-short-maker.git
+cd video-short-maker
 ```
 
 Open the folder in your AI agent—no extra installation step is needed.
@@ -52,10 +52,10 @@ Use the open [Skills CLI](https://skills.sh/) to install the skill into your age
 
 ```bash
 # Install into the current project
-npx skills add dehamzah/short-videos@video-short-maker
+npx skills add dehamzah/video-short-maker@video-short-maker
 
 # Or install globally (user-level)
-npx skills add dehamzah/short-videos@video-short-maker -g
+npx skills add dehamzah/video-short-maker@video-short-maker -g
 ```
 
 To check for or pull updates later:
